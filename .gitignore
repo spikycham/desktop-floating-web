@@ -1,0 +1,59 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+
+# Xcode
+build/
+DerivedData/
+*.xcarchive
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.xcodeproj/project.xcworkspace/xcuserdata/
+xcuserdata/
+*.xcuserstate
+timeline.xctimeline
+playground.xcworkspace
+.swiftpm/
+.swiftpm/xcode/xcuserdata/
+
+# Swift Package Manager
+.build/
+.build
+Packages/
+Package.resolved
+
+# CocoaPods
+Pods/
+Podfile.lock
+
+# Carthage
+Carthage/Build/
+
+# Fastlane
+fastlane/report.xml
+fastlane/screenshots/
+fastlane/test_output/
+
+# Env / secrets
+*.env
+.env
+.env.*
+!*.env.example
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# Files kept private / not open sourced
+ai/Assets.xcassets/AppIcon.appiconset/icon.png
