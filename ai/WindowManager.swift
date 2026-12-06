@@ -13,10 +13,13 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var activityToken: NSObjectProtocol?
     private var dragMonitors: [Any] = []
     private var zoomMonitor: Any?
+    private var frameObserver: NSObjectProtocol?
     private var mouseDownLocation: NSPoint?
     private let dragBandHeight: CGFloat = 24
     private let zoomStep: CGFloat = 0.1
     private let zoomRange: ClosedRange<CGFloat> = 0.5...3.0
+    private let minContentSize = NSSize(width: 360, height: 580)
+    private let maxContentSize = NSSize(width: 780, height: 700)
 
     private override init() {}
 
@@ -33,6 +36,27 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         installDragMonitors()
         installZoomMonitor()
+        installFrameGuard(for: window)
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window else { return }
+            self.clampContentSize(of: window)
+        }
+    }
+
+    /// State restoration and SwiftUI layout can set a frame bigger than
+    /// `contentMaxSize` (it only constrains interactive resizing), so re-clamp
+    /// on every resize.
+    private func installFrameGuard(for window: NSWindow) {
+        guard frameObserver == nil else { return }
+
+        frameObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification,
+            object: window,
+            queue: .main
+        ) { [weak self, weak window] _ in
+            guard let self, let window else { return }
+            self.clampContentSize(of: window)
+        }
     }
 
     /// Removes every trace of the title bar: no bar, no separator line, content
@@ -45,10 +69,39 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.isMovableByWindowBackground = true
         window.backgroundColor = .windowBackgroundColor
 
+        // SwiftUI's .frame(max…) only constrains layout, not the NSWindow, so
+        // hard-clamp the window's resizable range here.
+        window.contentMinSize = minContentSize
+        window.contentMaxSize = maxContentSize
+        clampContentSize(of: window)
+
         // Float above every other app, keep floating when the app is inactive,
         // and stay visible over full-screen spaces too.
         window.level = .floating
         window.hidesOnDeactivate = false
+    }
+
+    /// `contentMaxSize` only limits interactive resizing; a restored or
+    /// programmatic frame can still be bigger, so squeeze the live frame too.
+    /// Uses independent constants because SwiftUI may reset the window's own
+    /// min/max size properties after we set them.
+    private func clampContentSize(of window: NSWindow) {
+        window.contentMinSize = minContentSize
+        window.contentMaxSize = maxContentSize
+
+        let current = window.contentRect(forFrameRect: window.frame).size
+        let clamped = NSSize(
+            width: min(max(current.width, minContentSize.width), maxContentSize.width),
+            height: min(max(current.height, minContentSize.height), maxContentSize.height)
+        )
+
+        guard clamped != current else { return }
+        window.setContentSize(clamped)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        clampContentSize(of: window)
     }
 
     func show() {
@@ -57,6 +110,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
                 window.deminiaturize(nil)
             }
             window.makeKeyAndOrderFront(nil)
+            clampContentSize(of: window)
         }
         NSApp.activate(ignoringOtherApps: true)
         beginActivity()
