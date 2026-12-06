@@ -26,7 +26,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        window.collectionBehavior.insert(.moveToActiveSpace)
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         installDragMonitors()
     }
 
@@ -39,6 +39,11 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.styleMask.insert(.fullSizeContentView)
         window.isMovableByWindowBackground = true
         window.backgroundColor = .windowBackgroundColor
+
+        // Float above every other app, keep floating when the app is inactive,
+        // and stay visible over full-screen spaces too.
+        window.level = .floating
+        window.hidesOnDeactivate = false
     }
 
     func show() {
