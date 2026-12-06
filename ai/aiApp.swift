@@ -15,6 +15,7 @@ struct aiApp: App {
         WindowGroup {
             ContentView()
         }
+        .defaultSize(width: 400, height: 600)
         .windowStyle(.hiddenTitleBar)
     }
 }

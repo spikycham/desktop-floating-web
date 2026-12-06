@@ -10,6 +10,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
     private weak var window: NSWindow?
     private var activityToken: NSObjectProtocol?
+    private var dragMonitors: [Any] = []
+    private var mouseDownLocation: NSPoint?
+    private let dragBandHeight: CGFloat = 24
 
     private override init() {}
 
@@ -24,6 +27,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.delegate = self
 
         window.collectionBehavior.insert(.moveToActiveSpace)
+        installDragMonitors()
     }
 
     /// Removes every trace of the title bar: no bar, no separator line, content
@@ -60,6 +64,37 @@ final class WindowManager: NSObject, NSWindowDelegate {
             NSApp.unhide(nil)
             show()
         }
+    }
+
+    /// There is no title bar, and WKWebView swallows background drags, so window
+    /// movement is handled with local event monitors:
+    /// - drag from the top 24 pt band (page-header area), or
+    /// - ⌘-drag anywhere.
+    /// Normal clicks are untouched, so web content stays fully interactive.
+    private func installDragMonitors() {
+        guard dragMonitors.isEmpty else { return }
+
+        let down = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            self?.mouseDownLocation = event.locationInWindow
+            return event
+        }
+
+        let dragged = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
+            guard let self,
+                  let window = self.window,
+                  event.window === window,
+                  let start = self.mouseDownLocation else { return event }
+
+            let startedInTopBand = start.y >= window.frame.height - self.dragBandHeight
+            let commandDrag = event.modifierFlags.contains(.command)
+            guard startedInTopBand || commandDrag else { return event }
+
+            self.mouseDownLocation = nil
+            window.performDrag(with: event)
+            return nil
+        }
+
+        dragMonitors = [down, dragged].compactMap { $0 }
     }
 
     /// Put the panel to "sleep": window + view state stay alive, but the app is
