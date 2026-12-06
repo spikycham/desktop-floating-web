@@ -18,9 +18,10 @@ struct ContentView: View {
         .padding()
         .background {
             WindowAccessor { window in
-                window?.standardWindowButton(.closeButton)?.isHidden = true
+                // window?.standardWindowButton(.closeButton)?.isHidden = true
                 window?.standardWindowButton(.miniaturizeButton)?.isHidden = true
                 window?.standardWindowButton(.zoomButton)?.isHidden = true
+                WindowManager.shared.register(window)
             }
         }
     }

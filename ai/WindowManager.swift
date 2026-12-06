@@ -1,0 +1,82 @@
+//
+//  WindowManager.swift
+//  ai
+//
+
+import AppKit
+
+final class WindowManager: NSObject, NSWindowDelegate {
+    static let shared = WindowManager()
+
+    private weak var window: NSWindow?
+    private var activityToken: NSObjectProtocol?
+
+    private override init() {}
+
+    func register(_ window: NSWindow?) {
+        guard let window, self.window !== window else { return }
+
+        self.window = window
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+
+        window.collectionBehavior.insert(.moveToActiveSpace)
+    }
+
+    func show() {
+        if let window {
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            window.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        beginActivity()
+    }
+
+    /// Hot key behavior: bring the panel to the front and focus it; if it is
+    /// already frontmost and focused, hide it back into the background.
+    func toggle() {
+        guard let window else { return }
+
+        let isFocused = NSApp.isActive && window.isKeyWindow && window.isVisible
+        if isFocused {
+            hide()
+        } else {
+            NSApp.unhide(nil)
+            show()
+        }
+    }
+
+    /// Put the panel to "sleep": window + view state stay alive, but the app is
+    /// hidden so macOS App Nap throttles timers, coalesces work and stops
+    /// drawing. Focus returns to the previously active app.
+    private func hide() {
+        endActivity()
+        NSApp.hide(nil)
+    }
+
+    /// While the panel is on screen, opt out of App Nap so the UI stays snappy.
+    private func beginActivity() {
+        guard activityToken == nil else { return }
+        activityToken = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "Panel visible"
+        )
+    }
+
+    /// Releasing the token lets App Nap suspend the app while it is hidden.
+    private func endActivity() {
+        if let activityToken {
+            ProcessInfo.processInfo.endActivity(activityToken)
+            self.activityToken = nil
+        }
+    }
+
+    // Close button (and any programmatic close) puts the panel to sleep instead
+    // of destroying it, so `⌥Space` revives the exact same state.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        hide()
+        return false
+    }
+}
