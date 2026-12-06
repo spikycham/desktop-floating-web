@@ -14,13 +14,27 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private override init() {}
 
     func register(_ window: NSWindow?) {
-        guard let window, self.window !== window else { return }
+        guard let window else { return }
 
+        configureChrome(for: window)
+
+        guard self.window !== window else { return }
         self.window = window
         window.isReleasedWhenClosed = false
         window.delegate = self
 
         window.collectionBehavior.insert(.moveToActiveSpace)
+    }
+
+    /// Removes every trace of the title bar: no bar, no separator line, content
+    /// extends into the full window height.
+    private func configureChrome(for window: NSWindow) {
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.styleMask.insert(.fullSizeContentView)
+        window.isMovableByWindowBackground = true
+        window.backgroundColor = .windowBackgroundColor
     }
 
     func show() {

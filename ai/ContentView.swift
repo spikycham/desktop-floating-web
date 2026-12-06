@@ -24,6 +24,7 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 480, minHeight: 320)
+        .ignoresSafeArea()
         .background {
             WindowAccessor { window in
                 window?.standardWindowButton(.closeButton)?.isHidden = true
