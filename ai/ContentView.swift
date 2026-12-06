@@ -23,7 +23,7 @@ struct ContentView: View {
                 .padding()
             }
         }
-        .frame(minWidth: 400, minHeight: 600)
+        .frame(minWidth: 360, minHeight: 600)
         .ignoresSafeArea()
         .background {
             WindowAccessor { window in
