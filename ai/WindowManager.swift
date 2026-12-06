@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import WebKit
 
 final class WindowManager: NSObject, NSWindowDelegate {
     static let shared = WindowManager()
@@ -11,8 +12,11 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private weak var window: NSWindow?
     private var activityToken: NSObjectProtocol?
     private var dragMonitors: [Any] = []
+    private var zoomMonitor: Any?
     private var mouseDownLocation: NSPoint?
     private let dragBandHeight: CGFloat = 24
+    private let zoomStep: CGFloat = 0.1
+    private let zoomRange: ClosedRange<CGFloat> = 0.5...3.0
 
     private override init() {}
 
@@ -28,6 +32,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         installDragMonitors()
+        installZoomMonitor()
     }
 
     /// Removes every trace of the title bar: no bar, no separator line, content
@@ -100,6 +105,49 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
 
         dragMonitors = [down, dragged].compactMap { $0 }
+    }
+
+    /// ⌘+ / ⌘= zoom in, ⌘- zoom out, ⌘0 reset — applied to `WKWebView.pageZoom`
+    /// (same mechanism as Safari: scales the whole page, not just fonts).
+    /// Works without building custom menu items and consumes only those keys.
+    private func installZoomMonitor() {
+        guard zoomMonitor == nil else { return }
+
+        zoomMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.contains(.command),
+                  let webView = Self.focusedWebView() else { return event }
+
+            switch event.charactersIgnoringModifiers ?? "" {
+            case "+", "=":
+                webView.pageZoom = Self.clamped(webView.pageZoom + self.zoomStep, to: self.zoomRange)
+                return nil
+            case "-", "_":
+                webView.pageZoom = Self.clamped(webView.pageZoom - self.zoomStep, to: self.zoomRange)
+                return nil
+            case "0":
+                webView.pageZoom = 1.0
+                return nil
+            default:
+                return event
+            }
+        }
+    }
+
+    private static func clamped(_ value: CGFloat, to range: ClosedRange<CGFloat>) -> CGFloat {
+        min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    private static func focusedWebView() -> WKWebView? {
+        guard let contentView = NSApp.keyWindow?.contentView else { return nil }
+        return findWebView(in: contentView)
+    }
+
+    private static func findWebView(in view: NSView) -> WKWebView? {
+        if let webView = view as? WKWebView { return webView }
+        for subview in view.subviews {
+            if let webView = findWebView(in: subview) { return webView }
+        }
+        return nil
     }
 
     /// Put the panel to "sleep": window + view state stay alive, but the app is
