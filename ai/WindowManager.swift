@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import QuartzCore
 import WebKit
 
 final class WindowManager: NSObject, NSWindowDelegate {
@@ -20,6 +21,12 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private let zoomRange: ClosedRange<CGFloat> = 0.5...3.0
     private let minContentSize = NSSize(width: 360, height: 580)
     private let maxContentSize = NSSize(width: 780, height: 700)
+    private let fadeDuration: TimeInterval = 0.10
+    private var transitionToken = 0
+    private var fadeTimer: Timer?
+    private var isHiding = false
+    private var suppressUnhideAlphaFix = false
+    private var unhideObserver: NSObjectProtocol?
 
     private override init() {}
 
@@ -37,6 +44,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         installDragMonitors()
         installZoomMonitor()
         installFrameGuard(for: window)
+        installUnhideGuard(for: window)
         DispatchQueue.main.async { [weak self, weak window] in
             guard let self, let window else { return }
             self.clampContentSize(of: window)
@@ -77,6 +85,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
 
         // Float above every other app, keep floating when the app is inactive,
         // and stay visible over full-screen spaces too.
+        window.animationBehavior = .none   // we animate alpha ourselves
         window.level = .floating
         window.hidesOnDeactivate = false
     }
@@ -99,18 +108,49 @@ final class WindowManager: NSObject, NSWindowDelegate {
         window.setContentSize(clamped)
     }
 
+    /// Dock-icon reopen (`NSApp.unhide`) shows the window while its alpha is
+    /// still near 0 from the last fade-out. Restore opacity so it is not a
+    /// invisible panel, but never fight an in-flight fade.
+    private func installUnhideGuard(for window: NSWindow) {
+        guard unhideObserver == nil else { return }
+
+        unhideObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didUnhideNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self, weak window] _ in
+            guard let self, let window, !self.suppressUnhideAlphaFix,
+                  self.fadeTimer == nil, self.transitionToken >= 0,
+                  window.isVisible, window.alphaValue <= 0.99 else { return }
+            window.alphaValue = 1
+        }
+    }
+
     func windowDidResize(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         clampContentSize(of: window)
     }
 
     func show() {
+        transitionToken += 1
+        isHiding = false
+
         if let window {
             if window.isMiniaturized {
                 window.deminiaturize(nil)
             }
+            // Only jump to transparent when the window is really off screen.
+            // Resetting alpha mid-fade is what caused the flash on rapid taps.
+            if !window.isVisible || window.alphaValue <= 0.01 {
+                window.alphaValue = 0
+            }
+            // Unhide without the observer below stomping our fade-in start.
+            suppressUnhideAlphaFix = true
+            NSApp.unhide(nil)
+            suppressUnhideAlphaFix = false
             window.makeKeyAndOrderFront(nil)
             clampContentSize(of: window)
+            fade(window, to: 1)
         }
         NSApp.activate(ignoringOtherApps: true)
         beginActivity()
@@ -121,11 +161,13 @@ final class WindowManager: NSObject, NSWindowDelegate {
     func toggle() {
         guard let window else { return }
 
-        let isFocused = NSApp.isActive && window.isKeyWindow && window.isVisible
-        if isFocused {
+        let isFocused = NSApp.isActive
+            && window.isKeyWindow
+            && window.isVisible
+            && window.alphaValue > 0.01
+        if isFocused && !isHiding {
             hide()
         } else {
-            NSApp.unhide(nil)
             show()
         }
     }
@@ -207,9 +249,72 @@ final class WindowManager: NSObject, NSWindowDelegate {
     /// Put the panel to "sleep": window + view state stay alive, but the app is
     /// hidden so macOS App Nap throttles timers, coalesces work and stops
     /// drawing. Focus returns to the previously active app.
+    /// Fades out, then hides the app. A newer transition (quick ⌥Space re-show)
+    /// cancels the pending hide through `transitionToken`.
     private func hide() {
-        endActivity()
-        NSApp.hide(nil)
+        transitionToken += 1
+        let token = transitionToken
+        isHiding = true
+
+        guard let window else {
+            endActivity()
+            NSApp.hide(nil)
+            return
+        }
+
+        fade(window, to: 0, duration: fadeDuration * 0.8) { [weak self, weak window] in
+            guard let self, self.transitionToken == token, let window else { return }
+            self.isHiding = false
+            self.endActivity()
+            NSApp.hide(nil)
+            // Do NOT reset alphaValue here: it runs while the window is still
+            // on screen for one frame and flashes the opaque background.
+            // show() re-arms alpha when the window is really invisible.
+        }
+    }
+
+    /// Frame-stepped alpha fade.
+    /// `window.animator().alphaValue` is unreliable here: SwiftUI's hosting view
+    /// runs its transactions with implicit animations disabled, so the animator
+    /// proxy snaps instead of animating. Driving alphaValue from a timer always
+    /// works and costs ~11 frames for 180 ms.
+    private func fade(_ window: NSWindow,
+                      to target: CGFloat,
+                      duration: TimeInterval? = nil,
+                      completion: (() -> Void)? = nil) {
+        let duration = duration ?? fadeDuration
+        let start = window.alphaValue
+
+        fadeTimer?.invalidate()
+        fadeTimer = nil
+
+        guard duration > 0, start != target else {
+            window.alphaValue = target
+            completion?()
+            return
+        }
+
+        let startTime = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self, weak window] timer in
+            guard let self, let window else {
+                timer.invalidate()
+                return
+            }
+
+            let progress = min((CACurrentMediaTime() - startTime) / duration, 1)
+            // easeOutCubic when appearing, easeInCubic when disappearing
+            let eased = target > start ? 1 - pow(1 - progress, 3) : pow(progress, 3)
+            window.alphaValue = start + (target - start) * CGFloat(eased)
+
+            if progress >= 1 {
+                timer.invalidate()
+                self.fadeTimer = nil
+                completion?()
+            }
+        }
+
+        RunLoop.main.add(timer, forMode: .common)
+        fadeTimer = timer
     }
 
     /// While the panel is on screen, opt out of App Nap so the UI stays snappy.

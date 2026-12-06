@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Option+Space shortcut.
         HotKeyManager.shared.register()
 
+
+
         // ‘⌥Space’ is the only window shortcut: drop Close (⌘W) and Minimize
         // (⌘M) from the menus once AppKit has built them.
         DispatchQueue.main.async {
