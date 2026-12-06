@@ -9,16 +9,24 @@ import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        Group {
+            if let url = Env.webURL {
+                WebView(url: url)
+            } else {
+                VStack(spacing: 8) {
+                    Text("WEB_URL is missing")
+                        .font(.headline)
+                    Text("Add WEB_URL=https://… to .env next to the project or the app.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+            }
         }
-        .padding()
+        .frame(minWidth: 480, minHeight: 320)
         .background {
             WindowAccessor { window in
-                // window?.standardWindowButton(.closeButton)?.isHidden = true
+                window?.standardWindowButton(.closeButton)?.isHidden = true
                 window?.standardWindowButton(.miniaturizeButton)?.isHidden = true
                 window?.standardWindowButton(.zoomButton)?.isHidden = true
                 WindowManager.shared.register(window)

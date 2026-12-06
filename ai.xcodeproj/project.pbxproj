@@ -55,6 +55,7 @@
 				E4D0C62730C519BD001FAF31 /* Sources */,
 				E4D0C62830C519BD001FAF31 /* Frameworks */,
 				E4D0C62930C519BD001FAF31 /* Resources */,
+				A1B2C3D4E5F60718293A4B5C /* Copy .env */,
 			);
 			buildRules = (
 			);
@@ -104,6 +105,27 @@
 		};
 /* End PBXProject section */
 
+		A1B2C3D4E5F60718293A4B5C /* Copy .env */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/.env",
+			);
+			name = "Copy .env";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/.env",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "ENV_FILE=\"${SRCROOT}/.env\"\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/.env\"\nif [ -f \"$ENV_FILE\" ]; then\n  cp \"$ENV_FILE\" \"$DEST\"\nelse\n  echo \"warning: no .env at ${ENV_FILE}; app will have no WEB_URL\"\nfi\n";
+		};
 /* Begin PBXResourcesBuildPhase section */
 		E4D0C62930C519BD001FAF31 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
@@ -256,6 +278,7 @@
 				DEVELOPMENT_TEAM = FBD45MR588;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -288,6 +311,7 @@
 				DEVELOPMENT_TEAM = FBD45MR588;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;

@@ -57,3 +57,4 @@ fastlane/test_output/
 
 # Files kept private / not open sourced
 ai/Assets.xcassets/AppIcon.appiconset/icon.png
+.env
